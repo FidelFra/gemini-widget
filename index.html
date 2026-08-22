@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gemini Chat</title>
+<style>
+  :root {
+    --bg: #0e0f12;
+    --panel: #17181d;
+    --bubble-user: #2b6cff;
+    --bubble-ai: #22242b;
+    --text: #e8e9ec;
+    --muted: #8a8d97;
+    --accent: #5b8cff;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  #header {
+    padding: 10px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 1px solid #23252b;
+    background: var(--panel);
+    letter-spacing: 0.3px;
+  }
+
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .msg {
+    max-width: 80%;
+    padding: 8px 12px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+
+  .msg.user {
+    align-self: flex-end;
+    background: var(--bubble-user);
+    color: white;
+    border-bottom-right-radius: 4px;
+  }
+
+  .msg.ai {
+    align-self: flex-start;
+    background: var(--bubble-ai);
+    color: var(--text);
+    border-bottom-left-radius: 4px;
+  }
+
+  .msg.error {
+    align-self: flex-start;
+    background: #3a1f22;
+    color: #ff9b9b;
+    font-style: italic;
+  }
+
+  .msg.thinking {
+    align-self: flex-start;
+    background: var(--bubble-ai);
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  #inputBar {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+    border-top: 1px solid #23252b;
+    background: var(--panel);
+  }
+
+  #textInput {
+    flex: 1;
+    resize: none;
+    border: 1px solid #2a2c33;
+    background: #101116;
+    color: var(--text);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 14px;
+    outline: none;
+    font-family: inherit;
+  }
+
+  #textInput:focus {
+    border-color: var(--accent);
+  }
+
+  #sendBtn {
+    border: none;
+    background: var(--accent);
+    color: white;
+    padding: 0 18px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  #sendBtn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  #sendBtn:hover:not(:disabled) {
+    filter: brightness(1.1);
+  }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: #2a2c33; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <div id="app">
+    <div id="header">Gemini</div>
+    <div id="messages"></div>
+    <div id="inputBar">
+      <textarea id="textInput" rows="1" placeholder="Scrivi un messaggio..."></textarea>
+      <button id="sendBtn">Invia</button>
+    </div>
+  </div>
+
+<script>
+  const messagesEl = document.getElementById("messages");
+  const inputEl = document.getElementById("textInput");
+  const sendBtn = document.getElementById("sendBtn");
+
+  // Cronologia in memoria (nel formato atteso dall'API Gemini)
+  let history = [];
+
+  function addMessage(text, cls) {
+    const div = document.createElement("div");
+    div.className = "msg " + cls;
+    div.textContent = text;
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return div;
+  }
+
+  async function sendMessage() {
+    const text = inputEl.value.trim();
+    if (!text) return;
+
+    addMessage(text, "user");
+    inputEl.value = "";
+    sendBtn.disabled = true;
+
+    const thinkingEl = addMessage("Sto scrivendo...", "thinking");
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, history }),
+      });
+
+      const data = await res.json();
+      thinkingEl.remove();
+
+      if (!res.ok) {
+        addMessage("Errore: " + (data.error || "richiesta fallita"), "error");
+        return;
+      }
+
+      addMessage(data.reply, "ai");
+
+      // Aggiorna la cronologia per mantenere il contesto
+      history.push({ role: "user", parts: [{ text }] });
+      history.push({ role: "model", parts: [{ text: data.reply }] });
+    } catch (err) {
+      thinkingEl.remove();
+      addMessage("Errore di rete: " + err.message, "error");
+    } finally {
+      sendBtn.disabled = false;
+      inputEl.focus();
+    }
+  }
+
+  sendBtn.addEventListener("click", sendMessage);
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  addMessage("Ciao! Sono Gemini, come posso aiutarti?", "ai");
+</script>
+</body>
+</html>
